@@ -26,3 +26,6 @@ public/
 # Logs
 *.log
 logs/
+
+# Local tool data
+.workbuddy-ai/
