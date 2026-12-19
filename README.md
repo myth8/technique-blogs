@@ -1,5 +1,7 @@
 # technique-blogs
 
+本项目用于持续沉淀技术学习与实践过程中的经验、思考与总结，通过写作和整理形成可检索、可复用的技术知识库；同时借助 GitHub 与 Gitee 双平台托管，便于版本管理、备份与公开分享。
+
 记录技术学习与实践的博客文章仓库，源码同时托管在 [GitHub](https://github.com/myth8/technique-blogs) 与 [Gitee](https://gitee.com/crzzx/technique-blogs)。
 
 ## 目录结构
