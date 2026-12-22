@@ -239,3 +239,131 @@ Recall 不变，MRR 提升，说明它只是排序器，不是召回器。
 
 ---
 
+## 五、优化方案
+
+### P0-1：中文 BM25
+
+实现：
+
+```python
+def _tokenize_for_bm25(text):
+    text = text.lower()
+    tokens = re.findall(r"[a-z0-9_]+", text)
+    for run in re.findall(r"[\u4e00-\u9fff]+", text):
+        tokens.extend(run[i:i+2] for i in range(len(run) - 1))
+    return tokens
+```
+
+特点：
+
+- 无新依赖；
+- 中文双字 token；
+- 英文/数字保留单词；
+- 建索引和查询使用同一个 tokenizer。
+
+同时保留可选模式：
+
+```text
+RAG_BM25_TOKENIZER=char_ngram
+RAG_BM25_TOKENIZER=jieba
+RAG_BM25_TOKENIZER=whitespace
+```
+
+### P0-2：Fusion Top K 与去重
+
+改动：
+
+```text
+FUSION_TOP_K: 5 → 10
+key: page_content[:200] → chunk_id
+```
+
+目的：
+
+- 给 Reranker 更多候选；
+- 避免内容前缀误合并；
+- 保留稳定切片标识。
+
+### P1：RRF 权重实验
+
+测试：
+
+```text
+0.8 / 0.2
+0.5 / 0.5
+0.4 / 0.6
+0.3 / 0.7
+0.2 / 0.8
+```
+
+结果：
+
+| Vector / BM25 | Fused Recall@5 | Fused nDCG@5 |
+|---|---:|---:|
+| 0.8 / 0.2 | 0.8561 | 0.8191 |
+| 0.5 / 0.5 | 0.8561 | 0.8374 |
+| 0.4 / 0.6 | 0.8561 | 0.8351 |
+| 0.3 / 0.7 | 0.8561 | 0.8365 |
+| 0.2 / 0.8 | 0.8561 | 0.8392 |
+
+最终选择 `0.4/0.6`：
+
+- 保留向量语义能力；
+- 让修复后的 BM25 参与融合；
+- 与 0.2/0.8 的最终 Recall 相同，但更平衡。
+
+### P1：元数据过滤回退
+
+新增：
+
+```dotenv
+RAG_METADATA_FILTER_MIN_CHUNKS=5
+```
+
+过滤后候选少于 5 个时：
+
+```text
+回退全库检索
+```
+
+效果：
+
+| 指标 | 回退前 | 回退后 |
+|---|---:|---:|
+| Fused Recall@5 | 0.8561 | 0.8636 |
+| Table Recall@5 | 0.5000 | 1.0000 |
+| Multi-doc Recall@5 | 0.1250 | 0.2500 |
+
+### P2：Reranker 候选与预热
+
+改动：
+
+```dotenv
+RAG_RERANK_CANDIDATE_K=8
+```
+
+并添加：
+
+```python
+def warmup(self):
+    reranker = self._get_reranker()
+    if reranker is not None:
+        reranker.predict([["预热查询", "知识库预热文本"]])
+```
+
+候选数量实验：
+
+| 候选数 | Recall@5 | nDCG@5 | p95 |
+|---:|---:|---:|---:|
+| 5 | 0.8636 | 0.8688 | 518ms |
+| 8 | **0.8750** | **0.8819** | 439–716ms |
+| 10 | 0.9053 | 0.9010 | 645ms |
+
+最终选择 8：
+
+- Recall 已超过纯向量；
+- 延迟低于 10 候选；
+- 本地 CPU 下 p95 有波动，多次运行约 439–716ms。
+
+---
+
