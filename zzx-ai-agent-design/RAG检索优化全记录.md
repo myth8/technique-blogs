@@ -367,3 +367,224 @@ def warmup(self):
 
 ---
 
+## 六、最终结果
+
+### 1. 总指标
+
+| 指标 | 同轮纯向量 | 最终混合检索 |
+|---|---:|---:|
+| Recall@5 | 0.8561 | **0.8750** |
+| nDCG@5 | 0.8311 | **0.8819** |
+| MRR@5 | 0.8232 | **0.8939** |
+| Hit@5 | 0.8788 | **0.9091** |
+
+提升：
+
+```text
+Recall@5  +1.89 个百分点
+nDCG@5    +5.08 个百分点
+MRR@5     +7.07 个百分点
+Hit@5     +3.03 个百分点
+```
+
+优化前后完整混合链路：
+
+```text
+优化前 Recall@5：0.6477
+优化后 Recall@5：0.8750
+```
+
+### 2. 分类型结果
+
+| 类型 | Query | Recall@5 | nDCG@5 |
+|---|---:|---:|---:|
+| single_doc | 26 | 0.9231 | 0.9231 |
+| table | 2 | 1.0000 | 0.8155 |
+| metadata | 1 | 1.0000 | 1.0000 |
+| semantic | 2 | 0.5000 | 0.5000 |
+| multi_doc | 2 | 0.4375 | 0.7352 |
+| unanswerable | 3 | - | - |
+
+### 3. 延迟
+
+最终一次评测：
+
+```text
+p50：268ms
+p95：716ms
+```
+
+本地 CPU 下 Reranker 延迟有波动，候选 8 的多次运行 p95 约 439–716ms。
+
+### 4. 最终配置
+
+```dotenv
+RAG_BM25_TOKENIZER=char_ngram
+RAG_FUSION_TOP_K=10
+RAG_RERANK_CANDIDATE_K=8
+RAG_RERANK_TOP_K=3
+RAG_VECTOR_WEIGHT=0.4
+RAG_BM25_WEIGHT=0.6
+RAG_METADATA_FILTER_MIN_CHUNKS=5
+```
+
+---
+
+## 七、为什么这次真的提升了
+
+### 1. 先修召回，再调融合
+
+BM25 从：
+
+```text
+Recall@5 0.5909
+```
+
+提升到：
+
+```text
+Recall@5 0.8561
+```
+
+融合才有意义。
+
+### 2. 不再丢弃向量已找到的候选
+
+Fusion 扩到 10，并用 `chunk_id` 去重，保留了更多正确候选。
+
+### 3. 元数据过滤不再是不可回退的硬约束
+
+候选不足时回退全库，避免表格和多文档问题被主题词误伤。
+
+### 4. Reranker 有了足够候选
+
+Reranker 从 5 个候选扩到 8 个，Recall 从 `0.8636` 提升到 `0.8750`。
+
+### 5. 线上和评测使用同一套检索逻辑
+
+`query()` 现在复用 `_retrieve_with_state()`，避免“评测里有效、线上走旧逻辑”的问题。
+
+---
+
+## 八、代码改动
+
+主要文件：
+
+```text
+zzx-ai-agent-backend/app/llm/rag.py
+zzx-ai-agent-backend/app/config.py
+zzx-ai-agent-backend/.env.example
+zzx-ai-agent-backend/scripts/evaluate_rag.py
+zzx-ai-agent-backend/tests/test_rag_management.py
+```
+
+关键实现：
+
+- `_tokenize_for_bm25()`
+- `BM25Retriever.from_documents(..., preprocess_func=...)`
+- `RAGEngine.retrieve()`
+- `RAGEngine._retrieve_with_state()`
+- `RAGEngine.warmup()`
+- 元数据回退
+- chunk_id 去重
+- RRF 权重配置
+- Reranker 候选配置
+
+---
+
+## 九、测试与验证
+
+```text
+后端：93 个测试通过，3 个 MySQL 集成测试跳过
+前端：npm run build 通过
+评测：36 条 query，33 条 answerable
+```
+
+新增测试：
+
+- 中文 BM25 双字 tokenizer；
+- 元数据过滤候选不足时回退全库；
+- Reranker 单例初始化；
+- 原有 Markdown 上传与异步任务回归。
+
+复现命令：
+
+```bash
+cd zzx-ai-agent-backend
+python scripts/evaluate_rag.py \
+  --out ../docs/dev/rag-eval-final.json
+```
+
+---
+
+## 十、剩余问题
+
+### 1. semantic 仍然偏弱
+
+只有 2 条 semantic query，其中 1 条被同主题 Markdown 文档抢占。  
+样本太少，不能据此判断整体语义能力。
+
+### 2. multi_doc 仍然偏低
+
+```text
+Recall@5 = 0.4375
+```
+
+虽然比优化前的 `0.1875` 提升，但仍需要：
+
+- 增加多文档评测样本；
+- 允许多来源候选；
+- 针对跨文档问题调整融合和 Reranker。
+
+### 3. table 样本只有 2 条
+
+表格目前 `Recall@5=1.0`，但样本量太小，不能过度解读。
+
+### 4. 回答质量尚未评测
+
+当前只测检索，没有测：
+
+- Faithfulness；
+- Citation Accuracy；
+- 无答案拒答；
+- 回答完整性。
+
+### 5. 延迟仍需生产验证
+
+本地 CPU p95 有波动，需要在实际部署环境做：
+
+- Reranker 预热；
+- QPS 压测；
+- p95/p99 统计；
+- 并发下的模型资源评估。
+
+---
+
+## 十一、工程结论
+
+这次优化最重要的不是“加了 RRF 和 Reranker”，而是建立了一个可证伪的评测流程：
+
+```text
+先测基线
+  → 发现完整链路不如向量
+  → 分阶段定位
+  → 单项优化
+  → 每项回归
+  → 最终超过向量
+```
+
+最终结论：
+
+> 混合检索是否有效，不取决于架构里有没有 RRF，而取决于两路召回是否都有质量、融合是否保留足够候选，以及 Reranker 是否拿到足够多的候选。
+
+---
+
+## 十二、后续优先级
+
+```text
+P3-1：扩展评测集到 80–100 条
+P3-2：增加 answer / citation / refusal 评测
+P3-3：multi_doc 专项优化
+P3-4：Reranker 延迟与并发压测
+P3-5：根据结果决定是否保留融合权重 0.4/0.6
+```
