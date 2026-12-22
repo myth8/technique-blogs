@@ -61,3 +61,87 @@ Reranker 提升了 MRR 和 nDCG，但没有提升 Recall，说明它只能改善
 
 ---
 
+## 三、评测方法
+
+### 1. 数据集
+
+第一版共 36 条 query：
+
+| 类型 | 数量 |
+|---|---:|
+| single_doc | 26 |
+| semantic | 2 |
+| multi_doc | 2 |
+| table | 2 |
+| metadata | 1 |
+| unanswerable | 3 |
+
+每条 query 记录：
+
+```text
+query
+category
+answerable
+expected_sources
+expected_section_terms
+expected_keywords
+reference_answer
+difficulty
+```
+
+gold chunk 不写死文本，而是用：
+
+```text
+expected_sources + expected_section_terms
+```
+
+在评测时映射到当前 `chunk_id`，避免文档改名或切片变化后手工维护大量 ID。
+
+### 2. 阶段指标
+
+评测脚本对同一次检索保存四个阶段的候选：
+
+```text
+vector
+bm25
+fused
+reranked
+```
+
+因此一次运行就能比较：
+
+- V0：纯向量；
+- V1：纯 BM25；
+- V2：RRF 融合；
+- V3：RRF + Reranker。
+
+指标：
+
+```text
+Recall@1/3/5/10
+Hit@1/3/5/10
+MRR@5
+nDCG@5
+```
+
+### 3. 隔离环境
+
+评测使用：
+
+```text
+临时 Chroma 目录
++ 独立评测文档目录
++ 固定参数
++ 固定 query 集
+```
+
+不写入生产索引。
+
+脚本：
+
+```text
+zzx-ai-agent-backend/scripts/evaluate_rag.py
+```
+
+---
+
