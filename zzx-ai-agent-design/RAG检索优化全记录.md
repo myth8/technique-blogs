@@ -145,3 +145,97 @@ zzx-ai-agent-backend/scripts/evaluate_rag.py
 
 ---
 
+## 四、问题诊断
+
+### 1. BM25 中文分词失效
+
+原实现：
+
+```python
+BM25Okapi([doc.page_content.split() for doc in docs])
+```
+
+中文没有空格，`.split()` 基本把整段中文当成一个 token。
+
+结果：
+
+```text
+BM25 Recall@5 = 0.5909
+```
+
+BM25 这一路质量不足，导致 RRF 融合时引入噪声，而不是补充信息。
+
+### 2. 短查询权重偏向弱 BM25
+
+原逻辑：
+
+```text
+query < 20 字符：Vector 0.4 / BM25 0.6
+query >= 20 字符：Vector 0.7 / BM25 0.3
+```
+
+短查询本来想更多依赖关键词，但 BM25 中文分词失效，导致短查询更容易被错误候选带偏。
+
+### 3. RRF 只保留 Top 5
+
+原参数：
+
+```text
+FUSION_TOP_K = 5
+```
+
+向量 Top 10 中正确结果的 Recall@10 是 0.8636，但融合只保留 5 个候选，正确结果可能被截断。
+
+### 4. 文本前缀去重不稳定
+
+原实现：
+
+```python
+key = doc.page_content[:200]
+```
+
+用内容前缀当唯一键：
+
+- 两个切片前 200 字符相同会被错误合并；
+- 不能利用稳定的 `chunk_id`；
+- 元数据丢失后不利于后续重排。
+
+### 5. 元数据硬过滤过严
+
+`title/topics` 命中后会直接限制候选范围。
+
+典型问题：
+
+- 表格问题被“沟通”主题的 Markdown 文档抢占；
+- 多文档问题只命中部分来源；
+- 命中后候选太少时没有回退全库。
+
+### 6. Reranker 只能重排，不能找回
+
+Reranker 的输入是 RRF 后的 Top 5，无法看到向量 Top 10 中已经被融合丢掉的候选。
+
+```text
+Fused Recall@5   = 0.6477
+Reranked Recall@5 = 0.6477
+```
+
+Recall 不变，MRR 提升，说明它只是排序器，不是召回器。
+
+### 7. 评测集本身也有局限
+
+- 只有 36 条 query；
+- multi_doc 只有 2 条；
+- table 只有 2 条；
+- unanswerable 没有自动评测拒答；
+- gold 依赖 section term 映射。
+
+所以结论应限定为：
+
+> 在当前实现、参数和评测集下，混合链路没有优于纯向量。
+
+而不是：
+
+> RRF 永远无效。
+
+---
+
