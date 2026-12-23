@@ -158,3 +158,88 @@ Fused Recall@5 ≥ Vector Recall@5 - 0.02
 
 ---
 
+## 五、P1：调整 RRF 权重
+
+### 当前问题
+
+```text
+短查询：Vector 0.4 / BM25 0.6
+长查询：Vector 0.7 / BM25 0.3
+```
+
+短查询反而给弱 BM25 更高权重。
+
+### 方案
+
+先改成固定权重做对照：
+
+```text
+0.8 / 0.2
+0.7 / 0.3
+0.6 / 0.4
+```
+
+不要继续按 query 长度硬编码，先确认 BM25 质量是否足够。
+
+建议配置化：
+
+```dotenv
+RAG_VECTOR_WEIGHT=0.8
+RAG_BM25_WEIGHT=0.2
+```
+
+后续如果要做动态权重，依据应是 BM25 命中质量，而不是单纯查询长度。
+
+### 验收
+
+```text
+nDCG@5 ≥ 0.82
+Recall@5 ≥ 0.86
+```
+
+---
+
+## 六、P1：元数据过滤增加回退
+
+### 当前问题
+
+`title/topics` 命中后变成硬过滤，可能排除正确文档。
+
+典型失败：
+
+- 表格问题被“沟通”主题文档抢占；
+- 多文档问题只命中部分来源。
+
+### 方案
+
+增加最小候选数：
+
+```text
+过滤后 chunks < MIN_FILTERED_CHUNKS
+→ 回退全库
+```
+
+建议：
+
+```dotenv
+RAG_METADATA_FILTER_MIN_CHUNKS=5
+```
+
+进一步可做：
+
+```text
+hard filter       当前行为
+fallback          候选不足时回退
+boost             过滤结果加权，不做硬排除
+```
+
+第一版先做 `fallback`，风险最低。
+
+### 验收
+
+- multi_doc Recall@5 提升；
+- table Recall@5 提升；
+- 全局 Recall@5 不低于向量基线。
+
+---
+
