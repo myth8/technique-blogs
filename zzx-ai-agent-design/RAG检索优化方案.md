@@ -117,3 +117,44 @@ Fused Recall@5：0.6477 → ≥ 0.75
 
 ---
 
+## 四、P0：扩大 Fusion 候选并改用 chunk_id 去重
+
+### 当前问题
+
+```text
+FUSION_TOP_K = 5
+key = doc.page_content[:200]
+```
+
+问题：
+
+- 向量 Top 10 里的正确结果可能在融合后掉出前 5；
+- 文本前缀不是稳定唯一键；
+- 同内容不同切片可能被错误合并。
+
+### 方案
+
+1. 去重键改为：
+
+```python
+key = doc.metadata.get("chunk_id") or doc.page_content[:200]
+```
+
+2. 候选先取两路并集，再做 RRF；
+3. 建议先测试：
+
+```text
+FUSION_TOP_K = 10
+RERANK_TOP_K = 5
+```
+
+### 验收
+
+```text
+Fused Recall@5 ≥ Vector Recall@5 - 0.02
+```
+
+如果融合后仍低于向量，说明权重或 BM25 仍有问题。
+
+---
+
