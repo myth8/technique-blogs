@@ -243,3 +243,67 @@ boost             过滤结果加权，不做硬排除
 
 ---
 
+## 七、P2：Reranker 策略
+
+### 当前问题
+
+- Reranker 只重排 Fusion Top 5；
+- 无法恢复被 RRF 丢掉的候选；
+- 通用模型不一定适配情感咨询；
+- 首次加载导致 7.7s 最大延迟。
+
+### 方案
+
+1. 先把候选扩到 10，再重排；
+2. 测试：
+
+```text
+RERANK_TOP_K = 5
+```
+
+3. 增加“是否值得重排”的判断：
+
+```text
+候选数 <= 1 → 跳过
+最高融合分显著低 → 直接返回
+Reranker 不可用 → 回退融合顺序
+```
+
+4. 预热 Reranker：
+
+```text
+应用启动/后台任务首次查询前预热
+```
+
+5. 如果重排后 Recall 不变但 nDCG/MRR 提升，保留；  
+   如果 nDCG 也下降，默认关闭 Reranker。
+
+### 验收
+
+```text
+Reranked Recall@5 ≥ Fused Recall@5
+Reranked nDCG@3 > Fused nDCG@3
+```
+
+不能只看 MRR。
+
+---
+
+## 八、P2：table / multi_doc 专项
+
+### table
+
+- 确保表格切片保留表头和 Sheet 标题；
+- 查询命中 Sheet 名称时优先使用 `source + section_title`；
+- 为 XLSX 增加 `source_type=xlsx` 元数据；
+- 表格问题不要被普通“沟通”文档抢占。
+
+### multi_doc
+
+- 允许返回多个来源；
+- Fusion Top K 扩大；
+- 元数据过滤不要硬排除；
+- 评测集增加多文档 query 比例。
+
+---
+
