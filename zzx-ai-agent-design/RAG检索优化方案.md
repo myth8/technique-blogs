@@ -47,3 +47,73 @@ P0 修 BM25 中文分词
 
 ---
 
+## 三、P0：BM25 中文分词
+
+### 当前问题
+
+```python
+BM25Okapi([doc.page_content.split() for doc in docs])
+```
+
+中文没有空格，`.split()` 基本等于整段文本一个 token。
+
+### 方案
+
+优先实现两种 tokenizer，用配置切换：
+
+```text
+RAG_BM25_TOKENIZER=char_ngram
+RAG_BM25_TOKENIZER=jieba
+```
+
+#### 方案 A：字符 n-gram（无新依赖，先做）
+
+```python
+def tokenize_char_ngram(text):
+    text = re.sub(r"\s+", "", text.lower())
+    return [text[i:i+2] for i in range(len(text) - 1)] or [text]
+```
+
+优点：
+
+- 不需要新依赖；
+- 对中文稳定；
+- 不会因为词典缺失完全失效。
+
+缺点：
+
+- 索引 token 数增加；
+- 语义精度不如分词。
+
+#### 方案 B：jieba（效果优先）
+
+```python
+import jieba
+
+def tokenize_jieba(text):
+    return [token for token in jieba.cut(text) if token.strip()]
+```
+
+需要：
+
+```text
+requirements.txt 增加 jieba
+```
+
+并确保：
+
+- 建索引和查询使用同一个 tokenizer；
+- 切换 tokenizer 必须重建 BM25；
+- `RAG_INDEX_SCHEMA_VERSION` 是否需要递增，取决于 manifest 是否记录 tokenizer。
+
+### 验收
+
+```text
+BM25 Recall@5：0.5909 → ≥ 0.70
+Fused Recall@5：0.6477 → ≥ 0.75
+```
+
+如果 BM25 没提升，不要继续调 RRF 权重；先回到 tokenizer。
+
+---
+
