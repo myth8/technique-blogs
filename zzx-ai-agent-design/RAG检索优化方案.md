@@ -1,0 +1,49 @@
+# RAG 检索优化方案
+
+> 依据：[RAG 检索评测报告](RAG检索评测报告.md)  
+> 目标：让混合检索至少不弱于纯向量基线，并逐步提升 multi_doc / table 场景。  
+> 原则：先修召回，再调融合，最后决定 Reranker；每一轮都用同一评测集回归。  
+> 状态：P0–P2 已实施，结果见 [RAG 检索优化结果](RAG检索优化结果.md)。
+
+---
+
+## 一、当前基线
+
+```text
+Queries：36
+Answerable：33
+Vector Recall@5：0.8561
+Vector nDCG@5：0.8138
+BM25 Recall@5：0.5909
+Fused Recall@5：0.6477
+Reranked Recall@5：0.6477
+Retrieval p50 / p95：108ms / 309ms
+```
+
+核心问题：
+
+```text
+BM25 中文分词无效
+→ RRF 引入噪声
+→ Fusion Top 5 截断
+→ Reranker 只能重排，无法恢复候选
+```
+
+---
+
+## 二、优化路线
+
+```text
+P0 修 BM25 中文分词
+  → P0 扩大 Fusion 候选并改 chunk_id 去重
+  → P1 调整 RRF 权重
+  → P1 元数据过滤增加回退
+  → P2 Reranker 候选与阈值
+  → P2 table / multi_doc 专项
+  → P3 扩展评测集与回答质量
+```
+
+不要一次性全部改。每完成一项，跑一次评测，保留 JSON 结果。
+
+---
+
