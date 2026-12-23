@@ -307,3 +307,107 @@ Reranked nDCG@3 > Fused nDCG@3
 
 ---
 
+## 九、P3：评测集扩展
+
+当前 36 条 query 只能作为第一轮基线。
+
+下一轮建议：
+
+```text
+总 query：80–100
+multi_doc：至少 15
+table：至少 12
+unanswerable：至少 12
+多格式对照：至少 12
+```
+
+增加：
+
+- 答案 Faithfulness；
+- Citation Accuracy；
+- 无答案拒答率；
+- 置信阈值；
+- 两次重复运行的稳定性。
+
+---
+
+## 十、实施顺序与验收门槛
+
+| 顺序 | 改动 | 验收 |
+|---|---|---|
+| 1 | char n-gram BM25 | BM25 Recall@5 ≥ 0.70 |
+| 2 | chunk_id 去重 + Fusion Top 10 | Fused Recall@5 ≥ 0.75 |
+| 3 | RRF 权重对照 | Fused Recall@5 ≥ 向量 - 0.02 |
+| 4 | 元数据过滤回退 | multi_doc/table 提升，总体不降 |
+| 5 | Reranker Top 5 + 预热 | nDCG@3 提升，p95 可控 |
+| 6 | 扩展评测集 | 形成第二轮基线 |
+
+### 总体验收
+
+```text
+混合链路 Recall@5 ≥ 0.86
+混合链路 nDCG@5 ≥ 0.82
+稳态 p95 ≤ 500ms
+multi_doc / table 不低于第一轮
+```
+
+如果达不到：
+
+```text
+默认回退到纯向量召回
+```
+
+不要让“完整链路”成为不可回退的默认路径。
+
+---
+
+## 十一、建议新增配置
+
+```dotenv
+RAG_BM25_TOKENIZER=char_ngram
+RAG_FUSION_TOP_K=10
+RAG_RERANK_TOP_K=5
+RAG_VECTOR_WEIGHT=0.8
+RAG_BM25_WEIGHT=0.2
+RAG_METADATA_FILTER_MODE=fallback
+RAG_METADATA_FILTER_MIN_CHUNKS=5
+```
+
+配置必须写入：
+
+- `app/config.py`
+- `.env.example`
+- 评测报告参数记录
+
+---
+
+## 十二、涉及文件
+
+```text
+zzx-ai-agent-backend/app/llm/rag.py
+zzx-ai-agent-backend/app/config.py
+zzx-ai-agent-backend/.env.example
+zzx-ai-agent-backend/requirements.txt       # 如果引入 jieba
+zzx-ai-agent-backend/scripts/evaluate_rag.py
+zzx-ai-agent-backend/tests/
+docs/dev/rag-eval-dataset.json
+```
+
+---
+
+## 十三、结论
+
+当前不建议直接上“更复杂的混合检索”。
+
+正确顺序是：
+
+```text
+先让 BM25 在中文上有效
+→ 再让 RRF 不丢候选
+→ 再决定是否保留 Reranker
+→ 最后做 table / multi_doc 专项
+```
+
+一句话：
+
+> 先把“双路召回”中的每一路做对，再谈融合；否则 RRF 只是把弱召回的错误候选加权放大。
