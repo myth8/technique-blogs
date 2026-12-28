@@ -39,3 +39,24 @@ Reranked nDCG@5 = 0.8819
 
 ---
 
+## 二、最终配置
+
+```dotenv
+RAG_BM25_TOKENIZER=char_ngram
+RAG_FUSION_TOP_K=10
+RAG_RERANK_CANDIDATE_K=8
+RAG_RERANK_TOP_K=3
+RAG_VECTOR_WEIGHT=0.4
+RAG_BM25_WEIGHT=0.6
+RAG_METADATA_FILTER_MIN_CHUNKS=5
+```
+
+实现位置：
+
+- [app/llm/rag.py](../../zzx-ai-agent-backend/app/llm/rag.py)
+- [app/config.py](../../zzx-ai-agent-backend/app/config.py)
+- [.env.example](../../zzx-ai-agent-backend/.env.example)
+- [scripts/evaluate_rag.py](../../zzx-ai-agent-backend/scripts/evaluate_rag.py)
+
+---
+
