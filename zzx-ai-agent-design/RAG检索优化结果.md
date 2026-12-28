@@ -151,3 +151,40 @@ Vector 0.4 / BM25 0.6
 
 ---
 
+## 四、最终分类型结果
+
+| 类型 | Query | Recall@5 | nDCG@5 |
+|---|---:|---:|---:|
+| single_doc | 26 | 0.9231 | 0.9231 |
+| semantic | 2 | 0.5000 | 0.5000 |
+| multi_doc | 2 | 0.4375 | 0.7352 |
+| table | 2 | 1.0000 | 0.8155 |
+| metadata | 1 | 1.0000 | 1.0000 |
+| unanswerable | 3 | - | - |
+
+### 仍然存在的短板
+
+- semantic 只有 2 条，其中 1 条仍被同主题 Markdown 抢占；
+- multi_doc 的 chunk 召回仍偏低（0.4375）；
+- 3 条无答案问题尚未自动评估拒答；
+- PDF 没有可靠标题识别，语义切片弱于 Word/Markdown。
+
+---
+
+## 五、验证
+
+```text
+后端：93 个测试通过，3 个 MySQL 集成测试跳过
+前端：npm run build 通过
+评测：36 条 query
+```
+
+新增测试：
+
+- 中文 BM25 双字 tokenizer；
+- 元数据过滤候选不足时回退全库；
+- Reranker 单例初始化；
+- 原 Markdown 上传和异步任务测试。
+
+---
+
