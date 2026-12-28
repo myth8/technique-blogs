@@ -60,3 +60,60 @@ RAG_METADATA_FILTER_MIN_CHUNKS=5
 
 ---
 
+## 三、分阶段实验
+
+### 1. BM25 中文分词
+
+从：
+
+```python
+doc.page_content.split()
+```
+
+改为：
+
+```text
+中文双字 + 英文/数字 token
+```
+
+结果：
+
+| 阶段 | Recall@5 | nDCG@5 |
+|---|---:|---:|
+| 旧 BM25 | 0.5909 | 0.3928 |
+| char n-gram BM25 | **0.8561** | **0.8392** |
+
+BM25 从明显短板变成可用召回路径。
+
+### 2. Fusion Top K 与 chunk_id 去重
+
+```text
+FUSION_TOP_K: 5 → 10
+key: page_content[:200] → chunk_id
+```
+
+单看这一项 Recall@5 没有变化（0.8561），但为后续 Reranker 和候选扩展保留了空间。
+
+### 3. RRF 权重
+
+测试：
+
+```text
+0.8 / 0.2
+0.5 / 0.5
+0.4 / 0.6
+0.2 / 0.8
+```
+
+最终采用：
+
+```text
+Vector 0.4 / BM25 0.6
+```
+
+原因：
+
+- BM25 修复后已具备有效中文召回；
+- 0.4/0.6 比旧规则更稳定；
+- 与 0.2/0.8 的最终 Recall 相同，但保留更多向量语义能力。
+
