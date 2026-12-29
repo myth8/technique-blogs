@@ -140,3 +140,116 @@ XLSX
 
 ---
 
+## 五、关键指标
+
+### 1. 召回指标
+
+#### Recall@K
+
+```text
+Recall@K = 命中的相关 chunk 数 / 全部相关 chunk 数
+```
+
+建议报告：
+
+```text
+Recall@1
+Recall@3
+Recall@5
+Recall@10
+```
+
+#### Hit@K
+
+```text
+Hit@K = 至少命中一个相关 chunk 的 query 比例
+```
+
+#### MRR
+
+```text
+MRR = 平均(1 / 第一个相关结果排名)
+```
+
+#### nDCG@K
+
+使用二值相关性（相关/不相关）计算：
+
+```text
+DCG@K = Σ rel_i / log2(i + 1)
+nDCG@K = DCG@K / IDCG@K
+```
+
+重点看 `nDCG@3` 和 `nDCG@5`，因为最终只把 Top 3 给模型。
+
+### 2. 排序指标
+
+- `nDCG@3`：重排序后的前 3 条质量；
+- `nDCG@5`；
+- `MRR`；
+- Reranker 前后 `nDCG@3` 变化；
+- RRF 权重变化对结果的影响。
+
+### 3. 回答质量指标
+
+| 指标 | 定义 |
+|---|---|
+| Faithfulness | 回答中的关键结论是否都能在检索片段中找到依据 |
+| Answer Relevance | 回答是否直接回答用户问题 |
+| Citation Accuracy | 引用的来源是否真的支持对应结论 |
+| Completeness | 是否覆盖参考答案的关键点 |
+| Refusal Accuracy | 无答案问题是否正确拒答或说明信息不足 |
+
+建议采用：
+
+```text
+人工评分 20%
+LLM Judge 80%
+```
+
+LLM Judge 使用固定 prompt、固定模型，并对 20% 样本做人工复核。
+
+### 4. 性能指标
+
+按阶段采集：
+
+```text
+metadata_filter_ms
+vector_search_ms
+bm25_search_ms
+fusion_ms
+rerank_ms
+total_retrieval_ms
+```
+
+报告：
+
+- p50 / p95 / max；
+- 每次检索的 Top-K；
+- 单次查询平均检索 token；
+- 索引构建耗时；
+- 索引大小；
+- Chroma 内存占用；
+- Reranker 首次加载耗时。
+
+### 5. 索引一致性指标
+
+- 文档数 / 切片数 / Chroma 向量数是否一致；
+- MySQL chunk_id 与 Chroma id 是否一致；
+- `source_signature` 是否与当前源文件一致；
+- `UP_TO_DATE` 比例；
+- 后台索引任务成功率；
+- 删除文档后残留向量数。
+
+### 6. 多格式指标
+
+- 解析成功率；
+- 生成 Markdown 字符数；
+- 切片数；
+- 与 Markdown 基线的 Recall@5 差值；
+- PDF 无文本层、空表格、损坏文件的失败率；
+- DOCX 标题/表格保留率；
+- XLSX Sheet 覆盖率。
+
+---
+
