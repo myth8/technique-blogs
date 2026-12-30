@@ -180,3 +180,82 @@ Reranker 对已进入 Fusion Top 5 的候选做重排：
 
 ---
 
+## 五、延迟
+
+```text
+retrieval p50：108ms
+retrieval p95：309ms
+max：7701ms
+```
+
+说明：
+
+- 正常查询在百毫秒级；
+- 最大值来自 Cross-Encoder 首次加载/首次推理；
+- 生产环境必须预热 Reranker；
+- 若 Reranker 不可用，当前会回退到融合顺序。
+
+---
+
+## 六、下一步建议
+
+### P0：先修 BM25 中文分词
+
+建议：
+
+- 使用 jieba / 字符 n-gram / 中文 tokenizer；
+- 不要直接用 `.split()`；
+- 对比 BM25@5、Fused@5 是否提升。
+
+### P0：RRF 保留更多候选
+
+当前：
+
+```text
+FUSION_TOP_K = 5
+```
+
+建议先测试：
+
+```text
+FUSION_TOP_K = 10
+RERANK_TOP_K = 5
+```
+
+观察是否能恢复 Vector Top 10 中的正确结果。
+
+### P1：调整 RRF 权重
+
+建议实验：
+
+```text
+0.8 / 0.2
+0.7 / 0.3
+0.6 / 0.4
+```
+
+不要假设“向量 + BM25”一定优于向量；用数据决定。
+
+### P1：元数据过滤降级策略
+
+当元数据过滤导致候选数过少或召回明显下降时，应回退到全库检索。
+
+### P1：Multi-doc / Table 专项
+
+- 增加跨文档 query；
+- 检查表格切片是否保留表头；
+- 让表格 query 优先匹配 `source` 和 `sheet` 相关元数据；
+- 不要把“沟通”这种高频词当成硬过滤条件。
+
+### P2：回答质量评测
+
+本轮只评测检索，没有评测：
+
+- Faithfulness；
+- Citation Accuracy；
+- 无答案拒答。
+
+下一轮应加入 LLM Judge + 人工抽样。
+
+---
+
