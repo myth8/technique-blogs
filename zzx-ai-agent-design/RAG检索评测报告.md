@@ -28,3 +28,34 @@ Reranker 提升了 MRR 和 nDCG，但没有提升 Recall@5，且整体仍低于�
 
 ---
 
+## 二、测试设置
+
+```text
+Queries：36
+Answerable：33
+Unanswerable：3
+文档：9 份 Markdown
+切片：34 个
+chunk_size：600
+chunk_overlap：50
+VECTOR_TOP_K：10
+BM25_TOP_K：10
+FUSION_TOP_K：5
+RERANK_TOP_K：3（评测调用 top_k=10，便于统计 @5/@10）
+```
+
+测试集分布：
+
+| 类型 | 数量 |
+|---|---:|
+| single_doc | 26 |
+| semantic | 2 |
+| multi_doc | 2 |
+| table | 2 |
+| metadata | 1 |
+| unanswerable | 3 |
+
+> 当前是第一轮 36 条小样本基线，不等于最终大规模评测。
+
+---
+
