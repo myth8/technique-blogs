@@ -59,3 +59,56 @@ RERANK_TOP_K：3（评测调用 top_k=10，便于统计 @5/@10）
 
 ---
 
+## 三、分阶段结果
+
+### Recall@5
+
+```text
+Vector only         0.8561
+BM25 only           0.5909
+Fused (RRF)         0.6477
+Reranked            0.6477
+```
+
+### nDCG@5
+
+```text
+Vector only         0.8138
+BM25 only           0.3928
+Fused (RRF)         0.5512
+Reranked            0.6439
+```
+
+### Hit@5
+
+```text
+Vector only         0.8788
+BM25 only           0.6061
+Fused (RRF)         0.6667
+Reranked            0.6667
+```
+
+### MRR@5
+
+```text
+Vector only         0.8005
+BM25 only           0.3288
+Fused (RRF)         0.5202
+Reranked            0.6515
+```
+
+### 分类型
+
+| 类型 | Reranked Recall@5 | Reranked nDCG@5 |
+|---|---:|---:|
+| single_doc | 0.6538 | 0.6538 |
+| semantic | 1.0000 | 0.8155 |
+| multi_doc | 0.1875 | 0.3082 |
+| table | 0.5000 | 0.5000 |
+| metadata | 1.0000 | 1.0000 |
+| unanswerable | - | - |
+
+multi_doc 和 table 是当前最明显的短板。
+
+---
+
